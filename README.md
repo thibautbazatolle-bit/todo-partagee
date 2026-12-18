@@ -22,8 +22,11 @@ Chaque changement est d'abord enregistré sur le téléphone, puis envoyé dès 
 
 ## Configurer Supabase (projet todo-partagee)
 
-1. Authentication › URL Configuration : mettre l'adresse GitHub Pages de l'app dans *Site URL*.
-2. Authentication › Email Templates › *Magic Link* **et** *Confirm signup* : ajouter `{{ .Token }}` dans le message, pour recevoir un code à 6 chiffres (indispensable sur iPhone quand l'app est installée sur l'écran d'accueil).
+Authentication › URL Configuration : l'adresse de l'app (`…/todo-partagee/docs/`) dans *Site URL* et *Redirect URLs*.
+
+Première connexion : « Recevoir un lien par e-mail », ouvrir le lien, choisir un mot de passe.
+Ensuite, dans l'app installée, se connecter avec e-mail + mot de passe.
+(Les modèles d'e-mail ne sont modifiables qu'avec un SMTP personnel : on s'en passe.)
 
 ## Mettre à jour l'app
 

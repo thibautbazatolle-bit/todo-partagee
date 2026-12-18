@@ -636,7 +636,7 @@ function renderReglages() {
   let acc;
   if (S.session) {
     acc = `<div class="pane card">
-      ${login.fromLink ? `<p class="note" style="color:var(--ok);font-size:15px"><b>Connecté·e ✔</b> Choisissez un mot de passe : il servira pour vous reconnecter dans l'app installée.</p>` : ""}
+      ${login.fromLink ? `<p class="note" style="color:var(--ok);font-size:15px"><b>Connecté·e ✔</b> Choisissez maintenant un mot de passe. Ensuite, ouvrez l'app installée (icône sur l'écran d'accueil) et connectez-vous avec votre e-mail et ce mot de passe.</p>` : ""}
       <p style="margin:0 0 10px">Connecté·e avec <b>${esc(me())}</b></p>
       <input id="newpw" class="input" type="password" placeholder="nouveau mot de passe (6 caractères min.)" autocomplete="new-password">
       <button class="btn sec small block" data-act="setpw" ${login.busy ? "disabled" : ""}>Enregistrer le mot de passe</button>
@@ -644,12 +644,12 @@ function renderReglages() {
       <button class="btn sec small block" data-act="logout" style="margin-top:10px">Se déconnecter</button></div>`;
   } else {
     acc = `<div class="pane card">
-      <p class="note" style="margin-top:0">Première connexion : demandez un code par e-mail, puis choisissez un mot de passe.</p>
+      <p class="note" style="margin-top:0">Première connexion : cliquez sur « Recevoir un lien par e-mail », ouvrez le lien reçu, choisissez un mot de passe, puis connectez-vous ici avec.</p>
       <input id="email" class="input" type="email" placeholder="adresse e-mail" value="${esc(login.email)}" autocomplete="username">
       <input id="pw" class="input" type="password" placeholder="mot de passe" autocomplete="current-password">
       <button class="btn block" data-act="login" ${login.busy ? "disabled" : ""}>Se connecter</button>
-      <button class="btn sec small block" data-act="sendcode" ${login.busy ? "disabled" : ""}>Recevoir un code par e-mail</button>
-      ${login.sent ? `<input id="code" class="input" style="letter-spacing:4px;text-align:center;font-size:20px" inputmode="numeric" autocomplete="one-time-code" placeholder="code à 6 chiffres">
+      <button class="btn sec small block" data-act="sendcode" ${login.busy ? "disabled" : ""}>Recevoir un lien par e-mail</button>
+      ${login.sent ? `<input id="code" class="input" style="letter-spacing:4px;text-align:center;font-size:20px" inputmode="numeric" autocomplete="one-time-code" placeholder="code (si l'e-mail en contient un)">
         <button class="btn small block" data-act="verify" ${login.busy ? "disabled" : ""}>Valider le code</button>` : ""}
       ${login.err ? `<p class="note" style="color:var(--warn)">${esc(login.err)}</p>` : ""}${login.info ? `<p class="note" style="color:var(--ok)">${esc(login.info)}</p>` : ""}
     </div>`;
@@ -758,7 +758,7 @@ document.addEventListener("click", async (e) => {
       login.email = $("#email").value.trim().toLowerCase(); store.set("email", login.email);
       if (!login.email) { login.err = "Indiquez votre adresse e-mail"; return renderReglages(); }
       login.busy = true; login.err = login.info = ""; renderReglages();
-      try { await SB.sendCode(login.email); login.sent = true; login.info = "E-mail envoyé : tapez le code qu'il contient (ou ouvrez son lien sur ce téléphone)."; } catch (err) { login.err = frErr(err.message); }
+      try { await SB.sendCode(login.email); login.sent = true; login.info = "E-mail envoyé ✔ Ouvrez le lien qu'il contient sur ce téléphone, puis choisissez un mot de passe."; } catch (err) { login.err = frErr(err.message); }
       login.busy = false; renderReglages(); break;
     }
     case "verify": {
