@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#fff6ec" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1b1626" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="À deux">
+  <title>À deux · to-do partagée</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo">✓</span><span id="title">À deux</span></div>
+    <button id="sync-dot" class="sync-dot" aria-label="Synchronisation"></button>
+  </header>
+
+  <main id="main" tabindex="-1"></main>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="taches" class="active"><span class="ti">✓</span>Tâches</button>
+    <button data-tab="agenda"><span class="ti">◷</span>Agenda</button>
+    <button data-tab="reglages"><span class="ti">⚙</span>Réglages</button>
+  </nav>
+
+  <div id="sheet-wrap" class="sheet-wrap" hidden>
+    <div class="sheet-bg" data-act="close-sheet"></div>
+    <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="fx" class="fx" aria-hidden="true"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
