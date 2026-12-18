@@ -26,6 +26,7 @@ const S = {
   prefs: store.get("prefs", { sons: true, filtre: "tous", acteur: null, showDone: false }),
   access: store.get("access", "?"),     // "?" inconnu, "oui", "non"
   tab: "taches",
+  histo: { qui: "tous", jours: 30 },
   draft: { text: "", date: null, acteur: undefined, manualDate: false, manualActeur: false },
   cal: { month: today().slice(0, 7), sel: today() },
   sync: { state: "off", msg: "" },
@@ -87,9 +88,9 @@ const SB = {
   setPassword: (password) => SB.api("/auth/v1/user", { method: "PUT", body: { password } }),
 };
 
-const TCOLS = ["id", "titre", "echeance", "acteur", "fait", "fait_le", "supprime"];
+const TCOLS = ["id", "titre", "echeance", "acteur", "fait", "fait_le", "fait_par", "range", "supprime"];
 const ECOLS = ["id", "titre", "date", "heure", "couleur", "note", "supprime"];
-const pick = (o, cols) => Object.fromEntries(cols.map((c) => [c, o[c] ?? (c === "fait" || c === "supprime" ? false : null)]));
+const pick = (o, cols) => Object.fromEntries(cols.map((c) => [c, o[c] ?? (c === "fait" || c === "supprime" || c === "range" ? false : null)]));
 
 /* ================================================================ synchronisation */
 let syncing = false, again = false;
@@ -170,7 +171,7 @@ function addTache({ titre, echeance = null, acteur = null }) {
   putTache(t);
   return t;
 }
-function setFait(t, fait) { putTache({ ...t, fait, fait_le: fait ? new Date().toISOString() : null }); }
+function setFait(t, fait) { putTache({ ...t, fait, fait_le: fait ? new Date().toISOString() : null, fait_par: fait ? me() || null : null, range: false }); }
 function delTache(t) {
   putTache({ ...t, supprime: true });
   const saved = { ...t };
@@ -241,12 +242,14 @@ function render() {
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === S.tab));
   if (S.tab === "taches") renderTaches();
   else if (S.tab === "agenda") renderAgenda();
+  else if (S.tab === "historique") renderHistorique();
   else renderReglages();
 }
 // re-rendu qui ne casse pas une saisie en cours
 function softRender() {
   if (S.tab === "taches") { renderHello(); renderList(); renderChips(); }
   else if (S.tab === "agenda") renderAgenda();
+  else if (S.tab === "historique") renderHistorique();
   else if (!document.activeElement?.matches("input")) renderReglages();
 }
 
@@ -370,7 +373,7 @@ function renderList() {
   const el = $("#tlist"); if (!el) return;
   const all = visibleTaches();
   const todo = all.filter((t) => !t.fait).sort((a, b) => (a.echeance || "9999").localeCompare(b.echeance || "9999") || (a.cree_le || "").localeCompare(b.cree_le || ""));
-  const done = all.filter((t) => t.fait).sort((a, b) => (b.fait_le || "").localeCompare(a.fait_le || ""));
+  const done = all.filter((t) => t.fait && !t.range).sort((a, b) => (b.fait_le || "").localeCompare(a.fait_le || ""));
   const t0 = today(), t1 = iso(addDays(new Date(), 1)), t6 = iso(addDays(new Date(), 6));
   const groups = [
     ["En retard", (t) => t.echeance && t.echeance < t0, "late"],
@@ -414,7 +417,7 @@ function onCheck(btn) {
       setTimeout(() => { confetti(innerWidth / 2, innerHeight / 3, 60, 220); sound("fete"); toast("Tout ce qui était prévu aujourd'hui est fait 🎉"); }, 350);
     } else toast(cheer(), { undo: () => { setFait(S.taches[t.id], false); softRender(); } });
   } else { sound("undo"); buzz(8); }
-  setTimeout(() => { renderHello(); renderList(); }, fait ? 750 : 250);
+  setTimeout(softRender, fait ? 750 : 250);
 }
 const CHEERS = ["Bien joué ✨", "Et une de moins !", "Hop, c'est fait 💪", "Bravo 👏", "Rayé de la liste !", "Ça avance 🚀", "Parfait 👌"];
 const cheer = () => CHEERS[Math.floor(Math.random() * CHEERS.length)];
@@ -456,6 +459,53 @@ const endDrag = (e) => {
 main.addEventListener("pointerup", endDrag);
 main.addEventListener("pointercancel", endDrag);
 let suppressClick = false;
+
+/* ================================================================ onglet Historique */
+function renderHistorique() {
+  const H = S.histo;
+  const done = Object.values(S.taches).filter((t) => !t.supprime && t.fait && t.fait_le)
+    .sort((a, b) => b.fait_le.localeCompare(a.fait_le));
+  const debutSemaine = iso(addDays(new Date(), -((new Date().getDay() + 6) % 7)));
+  const semaine = done.filter((t) => iso(new Date(t.fait_le)) >= debutSemaine);
+  const parPers = S.membres.map((m) => [m, semaine.filter((t) => t.fait_par === m.email).length]);
+  const list = done.filter((t) => H.qui === "tous" || t.fait_par === H.qui);
+  const limite = iso(addDays(new Date(), -H.jours));
+  const shown = list.filter((t) => iso(new Date(t.fait_le)) >= limite);
+
+  // jours consécutifs avec au moins une tâche faite
+  const jours = new Set(done.map((t) => iso(new Date(t.fait_le))));
+  let serie = 0;
+  for (let d = new Date(); ; d = addDays(d, -1)) {
+    if (jours.has(iso(d))) serie++;
+    else if (iso(d) !== today()) break; // aujourd'hui peut encore venir
+  }
+
+  const byDay = new Map();
+  for (const t of shown) { const d = iso(new Date(t.fait_le)); if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push(t); }
+  const dayLabel = (d) => { const n = relDays(d); return n === 0 ? "Aujourd'hui" : n === -1 ? "Hier" : fmtLong(d).replace(/^./, (c) => c.toUpperCase()); };
+  const item = (t) => `<div class="task-wrap"><div class="under l"></div><div class="task done histo" data-id="${t.id}" style="--c:${t.fait_par ? colorOf(t.fait_par) : "var(--accent)"}">
+      <button class="check" data-act="check" aria-label="Remettre à faire ${esc(t.titre)}"></button>
+      <div class="t-body"><span class="t-title">${esc(t.titre)}</span>
+        <div class="t-meta">${t.fait_par ? `${avatar(t.fait_par)}<span>${esc(t.fait_par === me() ? "Moi" : nameOf(t.fait_par))}</span>` : ""}
+        <span>${new Date(t.fait_le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</span>
+        ${t.echeance && t.echeance < iso(new Date(t.fait_le)) ? `<span class="due late">prévue ${esc(fmtDue(t.echeance).toLowerCase())}</span>` : ""}</div></div>
+    </div></div>`;
+
+  main.innerHTML = `${accessBanner()}
+    <div class="hello"><h1>Historique</h1><p>${done.length ? `${done.length} tâche${done.length > 1 ? "s" : ""} faite${done.length > 1 ? "s" : ""} en tout` : "Les tâches cochées apparaîtront ici."}</p></div>
+    ${done.length ? `<div class="stats">
+      <div class="stat card"><b>${semaine.length}</b><span>cette semaine</span></div>
+      <div class="stat card"><b>${serie}</b><span>jour${serie > 1 ? "s" : ""} d'affilée ${serie >= 3 ? "🔥" : ""}</span></div>
+      ${parPers.length > 1 ? `<div class="stat card wide"><div class="duo-bar">${parPers.map(([m, n]) => `<i style="flex:${n || 0.001};background:${m.couleur}"></i>`).join("")}</div>
+        <div class="duo-leg">${parPers.map(([m, n]) => `<span>${avatar(m.email)} ${esc(m.email === me() ? "Moi" : m.prenom || nameOf(m.email))} <b>${n}</b></span>`).join("")}</div></div>` : ""}
+    </div>` : ""}
+    ${S.membres.length > 1 && done.length ? `<div class="seg">${[["tous", "Tout le monde"], ...S.membres.map((m) => [m.email, m.email === me() ? "Moi" : m.prenom || nameOf(m.email)])]
+      .map(([v, l]) => `<button class="${H.qui === v ? "on" : ""}" data-act="histo-qui" data-v="${esc(v)}">${esc(l)}</button>`).join("")}</div>` : ""}
+    ${[...byDay].map(([d, ts]) => `<div class="group"><h2>${esc(dayLabel(d))}</h2><span class="n">${ts.length}</span></div><div class="list">${ts.map(item).join("")}</div>`).join("")}
+    ${!done.length ? `<div class="empty"><span class="big">📜</span>Rien pour l'instant.<br>Cochez une tâche pour commencer l'histoire.</div>` : ""}
+    ${done.length && !shown.length ? `<div class="empty">Rien sur les ${H.jours} derniers jours.</div>` : ""}
+    ${list.length > shown.length ? `<div style="text-align:center;margin-top:16px"><button class="btn sec small" data-act="histo-plus">Voir plus ancien</button></div>` : ""}`;
+}
 
 /* ================================================================ onglet Agenda */
 function itemsOn(d) {
@@ -716,12 +766,14 @@ document.addEventListener("click", async (e) => {
     }
     case "draft-date": S.draft.date = el.dataset.v || null; S.draft.manualDate = true; renderChips(); buzz(5); break;
     case "filtre": S.prefs.filtre = el.dataset.v; save(); renderChips(); renderList(); break;
+    case "histo-qui": S.histo.qui = el.dataset.v; renderHistorique(); break;
+    case "histo-plus": S.histo.jours *= 3; renderHistorique(); break;
     case "toggle-done": S.prefs.showDone = !S.prefs.showDone; save(); renderList(); break;
     case "clear-done": {
-      const done = Object.values(S.taches).filter((t) => t.fait && !t.supprime);
-      done.forEach((t) => putTache({ ...t, supprime: true }));
+      const done = Object.values(S.taches).filter((t) => t.fait && !t.supprime && !t.range);
+      done.forEach((t) => putTache({ ...t, range: true }));
       renderList();
-      toast(`${done.length} tâche${done.length > 1 ? "s" : ""} rangée${done.length > 1 ? "s" : ""}`, { undo: () => { done.forEach((t) => putTache({ ...t, supprime: false })); softRender(); } });
+      toast(`${done.length} tâche${done.length > 1 ? "s" : ""} rangée${done.length > 1 ? "s" : ""} dans l'historique`, { undo: () => { done.forEach((t) => putTache({ ...S.taches[t.id], range: false })); softRender(); } });
       break;
     }
     case "voice-task": voiceTask(el); break;

@@ -29,6 +29,8 @@ create table if not exists public.todo_taches (
   acteur    text,                       -- e-mail d'un membre, ou null = tout le monde
   fait      boolean not null default false,
   fait_le   timestamptz,
+  fait_par  text,                       -- e-mail de la personne qui a coché
+  range     boolean not null default false, -- rangée dans l'historique (masquée de la liste)
   cree_par  text not null default public.todo_mon_email(),
   cree_le   timestamptz not null default now(),
   maj_le    timestamptz not null default now(),

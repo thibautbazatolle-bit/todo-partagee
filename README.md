@@ -6,6 +6,7 @@ To-do liste et agenda à partager à deux. L'app est faite pour le téléphone :
 
 - **Tâches** avec échéance et personne chargée (facultatives). On coche, on glisse vers la droite pour cocher, vers la gauche pour supprimer, avec « Annuler » à chaque fois.
 - **Saisie en langage naturel**, au clavier ou à la voix (🎙) : « Appeler le garage demain pour Camille » remplit tout seul la date et la personne.
+- **Historique** : les tâches faites jour par jour, qui les a cochées, le bilan de la semaine et la série de jours d'affilée.
 - **Agenda** mensuel : chacun ajoute des événements avec une couleur. Les échéances des tâches y apparaissent aussi.
 - **Accès choisi** : seules les personnes ajoutées dans *Réglages › Membres* voient les données.
 
