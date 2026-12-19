@@ -269,15 +269,17 @@ function renderTaches() {
   main.innerHTML = `
     <div id="hello"></div>
     ${accessBanner()}
-    <form class="add card" id="add-form" autocomplete="off">
+    <form class="add" id="add-form" autocomplete="off">
+      <div class="add-label">Nouvelle tâche</div>
       <div class="add-row">
         <input id="add-input" class="input" placeholder="Ajouter une tâche…" enterkeyhint="done" value="${esc(S.draft.text)}" aria-label="Nouvelle tâche">
         ${SR ? `<button type="button" class="round mic" data-act="voice-task" aria-label="Dicter une tâche">${MIC}</button>` : ""}
         <button type="submit" class="round go" id="add-go" aria-label="Ajouter" ${S.draft.text.trim() ? "" : "disabled"}>↑</button>
       </div>
       <div id="listening" class="listening" hidden></div>
-      <div class="chips" id="chips"></div>
+      <div class="opts" id="chips"></div>
     </form>
+    <div class="list-head"><h2>À faire</h2><span class="n" id="todo-n"></span></div>
     <div class="seg" id="seg"></div>
     <div id="tlist"></div>`;
   renderHello(); renderChips(); renderList();
@@ -313,14 +315,15 @@ function renderChips() {
   const d = S.draft, t0 = today(), t1 = iso(addDays(new Date(), 1));
   const custom = d.date && d.date !== t0 && d.date !== t1;
   const actors = [null, ...S.membres.map((m) => m.email)];
-  el.innerHTML = actors.map((a) => {
+  const who = actors.map((a) => {
     const on = (d.acteur === undefined ? S.prefs.acteur : d.acteur) === a;
-    return `<button type="button" class="chip ${on ? "on" : ""}" style="--c:${a === null ? "var(--ink)" : colorOf(a)}${a === null ? ";--fg:var(--bg)" : ""}" data-act="draft-acteur" data-v="${a ?? ""}">${avatar(a)}${esc(a === me() ? "Moi" : nameOf(a))}</button>`;
-  }).join("") + `<span class="sep-v"></span>`
-    + chipDate(null, "Sans date") + chipDate(t0, "Aujourd'hui") + chipDate(t1, "Demain")
-    + `<span class="chip ${custom ? "on" : ""}">📅 ${custom ? esc(fmtDue(d.date)) : "Date…"}<input type="date" id="draft-pick" value="${custom ? d.date : ""}" aria-label="Choisir une date"></span>`;
-  const onDate = [...el.querySelectorAll(".chip.on")].at(-1);
-  if (onDate && S.draft.date) el.scrollTo({ left: onDate.offsetLeft - el.clientWidth / 2 + onDate.offsetWidth / 2, behavior: "smooth" });
+    return `<button type="button" class="chip ${on ? "on" : ""}" style="--c:${a === null ? "var(--ink)" : colorOf(a)}${a === null ? ";--fg:var(--bg)" : ""}" data-act="draft-acteur" data-v="${a ?? ""}">${avatar(a)}${esc(a === me() ? "Moi" : a === null ? "Nous deux" : nameOf(a))}</button>`;
+  }).join("");
+  el.innerHTML = `<div class="opt"><span class="opt-l">Pour</span><div class="opt-c">${who}</div></div>
+    <div class="opt"><span class="opt-l">Quand</span><div class="opt-c">
+      ${chipDate(null, "Aucune")}${chipDate(t0, "Aujourd'hui")}${chipDate(t1, "Demain")}
+      <span class="chip ${custom ? "on" : ""}">📅 ${custom ? esc(fmtDue(d.date)) : "Date"}<input type="date" id="draft-pick" value="${custom ? d.date : ""}" aria-label="Choisir une date"></span>
+    </div></div>`;
   $("#draft-pick").addEventListener("change", (e) => { S.draft.date = e.target.value || null; S.draft.manualDate = true; renderChips(); });
 
   const seg = $("#seg");
@@ -373,6 +376,7 @@ function renderList() {
   const el = $("#tlist"); if (!el) return;
   const all = visibleTaches();
   const todo = all.filter((t) => !t.fait).sort((a, b) => (a.echeance || "9999").localeCompare(b.echeance || "9999") || (a.cree_le || "").localeCompare(b.cree_le || ""));
+  const nEl = $("#todo-n"); if (nEl) nEl.textContent = todo.length || "";
   const done = all.filter((t) => t.fait && !t.range).sort((a, b) => (b.fait_le || "").localeCompare(a.fait_le || ""));
   const t0 = today(), t1 = iso(addDays(new Date(), 1)), t6 = iso(addDays(new Date(), 6));
   const groups = [
