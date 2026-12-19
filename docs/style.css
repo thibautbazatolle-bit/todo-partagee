@@ -35,10 +35,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 21px; letter-spacing: -.3px; }
-.logo {
-  width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-size: 18px;
-  background: linear-gradient(135deg, var(--accent), #ff9a3d); box-shadow: 0 3px 10px rgba(255,107,74,.35);
-}
+.logo { width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 2px 8px rgba(40, 20, 60, .15); }
 .sync-dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; }
 .sync-dot::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--ink-3); transition: background .3s; }
 .sync-dot.ok::after { background: var(--ok); }

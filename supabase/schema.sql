@@ -88,7 +88,7 @@ revoke execute on function public.todo_est_admin() from anon, public;
 grant execute on function public.todo_est_membre() to authenticated;
 grant execute on function public.todo_est_admin() to authenticated;
 
--- 5. Premier admin (remplacer par votre e-mail si la base est recréée)
+-- 5. Premier admin : remplacer l'adresse d'exemple par la vôtre avant d'exécuter
 insert into public.todo_membres (email, prenom, couleur, admin)
-values ('thibaut.bazatolle@gmail.com', 'Thibaut', '#ff6b4a', true)
+values ('votre.email@exemple.fr', 'Prénom', '#ff6b4a', true)
 on conflict (email) do nothing;

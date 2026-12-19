@@ -1,9 +1,9 @@
 // Service worker : l'application s'ouvre et fonctionne sans réseau.
 // Après toute modification des fichiers, incrémenter VERSION pour que les téléphones se mettent à jour.
-const VERSION = "v4";
+const VERSION = "v5";
 const SHELL = `duo-${VERSION}`;
 const FILES = ["./", "index.html", "style.css", "app.js", "parse.js", "config.js", "manifest.webmanifest",
-  "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
+  "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/logo-96.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
