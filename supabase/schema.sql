@@ -92,3 +92,23 @@ grant execute on function public.todo_est_admin() to authenticated;
 insert into public.todo_membres (email, prenom, couleur, admin)
 values ('votre.email@exemple.fr', 'Prénom', '#ff6b4a', true)
 on conflict (email) do nothing;
+
+-- 6. Idées cadeaux : privées, chacun ne voit QUE les siennes (même l'autre membre ne peut pas les lire)
+create table if not exists public.todo_cadeaux (
+  id        uuid primary key,
+  idee      text not null,
+  pour      text,                       -- à qui l'offrir (texte libre, facultatif)
+  cree_par  text not null default public.todo_mon_email(),
+  cree_le   timestamptz not null default now(),
+  maj_le    timestamptz not null default now(),
+  supprime  boolean not null default false
+);
+drop trigger if exists todo_cadeaux_touch on public.todo_cadeaux;
+create trigger todo_cadeaux_touch before insert or update on public.todo_cadeaux for each row execute function public.todo_touch();
+create index if not exists todo_cadeaux_maj on public.todo_cadeaux (cree_par, maj_le);
+alter table public.todo_cadeaux enable row level security;
+drop policy if exists "mes cadeaux seulement" on public.todo_cadeaux;
+create policy "mes cadeaux seulement" on public.todo_cadeaux for all to authenticated
+  using (cree_par = (select public.todo_mon_email()) and (select public.todo_est_membre()))
+  with check (cree_par = (select public.todo_mon_email()) and (select public.todo_est_membre()));
+revoke all on public.todo_cadeaux from anon;

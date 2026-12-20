@@ -1,6 +1,6 @@
 // Service worker : l'application s'ouvre et fonctionne sans réseau.
 // Après toute modification des fichiers, incrémenter VERSION pour que les téléphones se mettent à jour.
-const VERSION = "v6";
+const VERSION = "v7";
 const SHELL = `duo-${VERSION}`;
 const FILES = ["./", "index.html", "style.css", "app.js", "parse.js", "config.js", "manifest.webmanifest",
   "icons/icon-192-v2.png", "icons/icon-512-v2.png", "icons/apple-touch-icon-v2.png", "icons/logo-96-v2.png"];

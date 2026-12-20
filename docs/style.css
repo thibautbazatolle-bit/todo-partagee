@@ -50,7 +50,7 @@ main { padding: 4px 16px calc(130px + var(--safe-b)); max-width: 640px; margin: 
   display: flex; gap: 4px; padding: 6px; border-radius: 22px; background: var(--card); box-shadow: 0 8px 30px rgba(40, 20, 60, .18);
 }
 .tabs button {
-  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 12px; border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 9px; border-radius: 16px;
   font-size: 12px; font-weight: 700; color: var(--ink-3); transition: background .2s, color .2s;
 }
 .tabs .ti { font-size: 19px; line-height: 1.2; }
@@ -261,3 +261,10 @@ main { padding: 4px 16px calc(130px + var(--safe-b)); max-width: 640px; margin: 
 .duo-leg span { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink); }
 .duo-leg .av { width: 22px; height: 22px; font-size: 11px; }
 .task.histo { padding: 11px 14px; }
+
+/* ----- cadeaux ----- */
+.tabs { max-width: calc(100vw - 16px); }
+.gift-pour { padding: 8px 12px; font-size: 15px; border-width: 0; box-shadow: 0 1px 3px rgba(60,30,10,.08); }
+.task.gift { padding: 12px 14px; }
+.g-ico { font-size: 20px; flex: none; }
+.task-wrap:has(.gift:not(.dragging)) .under { opacity: 0; }

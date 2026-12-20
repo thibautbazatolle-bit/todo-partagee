@@ -19,9 +19,10 @@ const store = {
 const S = {
   taches: store.get("taches", {}),      // id -> tâche
   evts: store.get("evts", {}),          // id -> événement
+  cadeaux: store.get("cadeaux", {}),    // id -> idée cadeau (privée : visible seulement par son auteur)
   membres: store.get("membres", []),    // [{email, prenom, couleur, admin}]
   outbox: store.get("outbox", []),      // ["t:<id>", "e:<id>"] : lignes à envoyer
-  since: store.get("since", { t: null, e: null }),
+  since: { c: null, ...store.get("since", { t: null, e: null }) },
   session: store.get("session", null),
   prefs: store.get("prefs", { sons: true, filtre: "tous", acteur: null, showDone: false }),
   access: store.get("access", "?"),     // "?" inconnu, "oui", "non"
@@ -33,7 +34,7 @@ const S = {
 };
 
 function save() {
-  store.set("taches", S.taches); store.set("evts", S.evts); store.set("membres", S.membres); store.set("outbox", S.outbox);
+  store.set("taches", S.taches); store.set("evts", S.evts); store.set("cadeaux", S.cadeaux); store.set("membres", S.membres); store.set("outbox", S.outbox);
   store.set("since", S.since); store.set("session", S.session); store.set("prefs", S.prefs); store.set("access", S.access);
 }
 
@@ -90,6 +91,7 @@ const SB = {
 
 const TCOLS = ["id", "titre", "echeance", "acteur", "fait", "fait_le", "fait_par", "range", "supprime"];
 const ECOLS = ["id", "titre", "date", "heure", "couleur", "note", "supprime"];
+const CCOLS = ["id", "idee", "pour", "supprime"]; // cree_par est posé par le serveur (e-mail du compte connecté)
 const pick = (o, cols) => Object.fromEntries(cols.map((c) => [c, o[c] ?? (c === "fait" || c === "supprime" || c === "range" ? false : null)]));
 
 /* ================================================================ synchronisation */
@@ -110,22 +112,24 @@ async function sync() {
     // 2. envoi des changements faits ici
     while (S.outbox.length) {
       const batch = [...S.outbox];
-      const t = [], e = [];
+      const t = [], e = [], c = [];
       for (const k of batch) {
         const [kind, id] = [k[0], k.slice(2)];
         if (kind === "t" && S.taches[id]) t.push(pick(S.taches[id], TCOLS));
         if (kind === "e" && S.evts[id]) e.push(pick(S.evts[id], ECOLS));
+        if (kind === "c" && S.cadeaux[id]) c.push(pick(S.cadeaux[id], CCOLS));
       }
       const opts = { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" } };
       if (t.length) await SB.api("/rest/v1/todo_taches?on_conflict=id", { ...opts, body: t });
       if (e.length) await SB.api("/rest/v1/todo_evenements?on_conflict=id", { ...opts, body: e });
+      if (c.length) await SB.api("/rest/v1/todo_cadeaux?on_conflict=id", { ...opts, body: c });
       S.outbox = S.outbox.filter((k) => !batch.includes(k));
       save();
     }
 
     // 3. réception des changements de l'autre (incrémental, avec 1 min de recouvrement)
     let changed = false;
-    for (const [k, table, map] of [["t", "todo_taches", S.taches], ["e", "todo_evenements", S.evts]]) {
+    for (const [k, table, map] of [["t", "todo_taches", S.taches], ["e", "todo_evenements", S.evts], ["c", "todo_cadeaux", S.cadeaux]]) {
       let q = `/rest/v1/${table}?select=*&order=maj_le.asc&limit=2000`;
       if (S.since[k]) q += `&maj_le=gt.${encodeURIComponent(new Date(Date.parse(S.since[k]) - 60000).toISOString())}`;
       else q += "&supprime=is.false";
@@ -164,6 +168,7 @@ function queue(key) {
 
 /* ================================================================ modifications locales */
 function putTache(t) { t.maj_le = new Date().toISOString(); S.taches[t.id] = t; queue("t:" + t.id); }
+function putCadeau(c) { c.maj_le = new Date().toISOString(); S.cadeaux[c.id] = c; queue("c:" + c.id); }
 function putEvt(e) { e.maj_le = new Date().toISOString(); S.evts[e.id] = e; queue("e:" + e.id); }
 
 function addTache({ titre, echeance = null, acteur = null }) {
@@ -243,6 +248,7 @@ function render() {
   if (S.tab === "taches") renderTaches();
   else if (S.tab === "agenda") renderAgenda();
   else if (S.tab === "historique") renderHistorique();
+  else if (S.tab === "cadeaux") renderCadeaux();
   else renderReglages();
 }
 // re-rendu qui ne casse pas une saisie en cours
@@ -250,6 +256,7 @@ function softRender() {
   if (S.tab === "taches") { renderHello(); renderList(); renderChips(); }
   else if (S.tab === "agenda") renderAgenda();
   else if (S.tab === "historique") renderHistorique();
+  else if (S.tab === "cadeaux") renderGiftList();
   else if (!document.activeElement?.matches("input")) renderReglages();
 }
 
@@ -441,10 +448,12 @@ main.addEventListener("pointermove", (e) => {
     if (Math.abs(dx) < 10) return;
     drag.on = true; drag.row.classList.add("dragging"); drag.row.setPointerCapture?.(e.pointerId);
   }
+  const gift = drag.row.classList.contains("gift");
+  if (gift && dx > 0) { drag.dx = 0; drag.row.style.transform = ""; return; }
   drag.dx = dx;
   const under = drag.row.previousElementSibling;
   under.className = "under " + (dx > 0 ? "l" : "r");
-  under.textContent = dx > 0 ? (S.taches[drag.id]?.fait ? "↺ À refaire" : "✓ Fait") : "Supprimer 🗑";
+  under.textContent = gift ? "Supprimer 🗑" : dx > 0 ? (S.taches[drag.id]?.fait ? "↺ À refaire" : "✓ Fait") : "Supprimer 🗑";
   drag.row.style.transform = `translateX(${dx}px) rotate(${dx / 60}deg)`;
 });
 const endDrag = (e) => {
@@ -453,6 +462,14 @@ const endDrag = (e) => {
   if (!on) return;
   row.classList.remove("dragging");
   suppressClick = true; setTimeout(() => (suppressClick = false), 50);
+  if (row.classList.contains("gift")) {
+    const c = S.cadeaux[id];
+    if (dx < -90 && c) {
+      row.style.transform = `translateX(-110%)`; row.style.opacity = "0"; buzz(20);
+      setTimeout(() => delCadeau(c), 220);
+    } else row.style.transform = "";
+    return;
+  }
   const t = S.taches[id];
   if (dx > 90 && t) { row.style.transform = ""; onCheck(row.querySelector(".check")); }
   else if (dx < -90 && t) {
@@ -555,6 +572,101 @@ function renderAgenda() {
     </div>
     ${soon.length ? `<div class="group"><h2>Ensuite</h2></div><div class="upcoming">${soon.map((e) => evHTML(e, true)).join("")}</div>` : ""}
     <button class="fab" data-act="new-evt" aria-label="Ajouter au calendrier">＋</button>`;
+}
+
+
+/* ================================================================ onglet Cadeaux (privé) */
+// Chaque idée n'est lisible que par la personne qui l'a écrite : la règle de sécurité
+// de la table todo_cadeaux (Supabase) refuse de la montrer à l'autre membre.
+let giftDraft = { idee: "", pour: "" };
+const giftList = () => Object.values(S.cadeaux).filter((c) => !c.supprime);
+const recipients = () => [...new Set(giftList().map((c) => (c.pour || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
+
+function renderCadeaux() {
+  main.innerHTML = `${accessBanner()}
+    <div class="hello"><h1>Idées cadeaux</h1><p>🔒 Rien que pour vous : l'autre ne voit pas cette liste.</p></div>
+    <form class="add gift-add" id="gift-form" autocomplete="off">
+      <div class="add-label">Nouvelle idée</div>
+      <div class="add-row">
+        <input id="g-idee" class="input" placeholder="Une idée de cadeau…" enterkeyhint="next" value="${esc(giftDraft.idee)}" aria-label="Idée cadeau">
+        ${SR ? `<button type="button" class="round mic" data-act="voice-gift" aria-label="Dicter une idée">${MIC}</button>` : ""}
+        <button type="submit" class="round go" id="g-go" aria-label="Ajouter" ${giftDraft.idee.trim() ? "" : "disabled"}>↑</button>
+      </div>
+      <div class="opt" style="margin-top:12px"><span class="opt-l">Pour</span><div class="opt-c" style="flex-direction:column;gap:8px">
+        <input id="g-pour" class="input gift-pour" placeholder="Pour qui ? (facultatif)" enterkeyhint="done" value="${esc(giftDraft.pour)}" aria-label="Pour qui">
+        <div class="opt-c" id="g-chips"></div>
+      </div></div>
+    </form>
+    <div id="glist"></div>`;
+  renderGiftChips(); renderGiftList();
+  const ii = $("#g-idee"), pi = $("#g-pour");
+  ii.addEventListener("input", () => { giftDraft.idee = ii.value; $("#g-go").disabled = !ii.value.trim(); });
+  pi.addEventListener("input", () => { giftDraft.pour = pi.value; renderGiftChips(); });
+  ii.addEventListener("keydown", (e) => { if (e.key === "Enter" && !pi.value.trim()) { e.preventDefault(); pi.focus(); } });
+  $("#gift-form").addEventListener("submit", (e) => { e.preventDefault(); addCadeau(); });
+}
+
+function renderGiftChips() {
+  const el = $("#g-chips"); if (!el) return;
+  const cur = giftDraft.pour.trim().toLowerCase();
+  el.innerHTML = recipients().slice(0, 12).map((p) => `<button type="button" class="chip ${p.toLowerCase() === cur ? "on" : ""}" data-act="gift-pour" data-v="${esc(p)}">${esc(p)}</button>`).join("");
+}
+
+let giftAdded = null;
+function addCadeau() {
+  const idee = giftDraft.idee.trim(); if (!idee) return;
+  const c = { id: uuid(), idee, pour: giftDraft.pour.trim() || null, supprime: false, cree_par: me(), cree_le: new Date().toISOString() };
+  putCadeau(c); giftAdded = c.id;
+  giftDraft.idee = ""; // on garde le destinataire pour enchaîner plusieurs idées
+  const ii = $("#g-idee"); ii.value = ""; $("#g-go").disabled = true; ii.focus();
+  sound(); buzz(8);
+  renderGiftChips(); renderGiftList();
+}
+
+function delCadeau(c) {
+  const saved = { ...c };
+  putCadeau({ ...c, supprime: true }); renderGiftChips(); renderGiftList();
+  toast(`Supprimée : ${c.idee}`, { undo: () => { putCadeau({ ...saved, supprime: false }); renderGiftChips(); renderGiftList(); } });
+}
+
+function giftHTML(c) {
+  return `<div class="task-wrap"><div class="under r">Supprimer 🗑</div>
+    <div class="task gift ${giftAdded === c.id ? "enter" : ""}" data-id="${c.id}">
+      <span class="g-ico" aria-hidden="true">🎁</span>
+      <div class="t-body"><span class="t-title">${esc(c.idee)}</span></div>
+    </div></div>`;
+}
+
+function renderGiftList() {
+  const el = $("#glist"); if (!el) return;
+  const all = giftList().sort((a, b) => (b.cree_le || "").localeCompare(a.cree_le || ""));
+  if (!all.length) { el.innerHTML = `<div class="empty"><span class="big">🎁</span>Aucune idée pour l'instant.<br>Notez-les dès qu'elles vous viennent.</div>`; return; }
+  const groups = new Map();
+  for (const c of all) { const k = (c.pour || "").trim(); const key = k.toLowerCase(); if (!groups.has(key)) groups.set(key, { label: k, items: [] }); groups.get(key).items.push(c); }
+  const order = [...groups.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b, "fr")));
+  el.innerHTML = order.map(([, g]) => `<div class="group"><h2>${g.label ? "Pour " + esc(g.label) : "Pour quelqu'un"}</h2><span class="n">${g.items.length}</span></div>
+    <div class="list">${g.items.map(giftHTML).join("")}</div>`).join("")
+    + `<p class="note" style="text-align:center;margin-top:14px">Glissez une idée vers la gauche pour la supprimer.</p>`;
+  giftAdded = null;
+}
+
+function giftSheet(c) {
+  openSheet(`<form id="g-form" autocomplete="off">
+    <h2>Modifier l'idée</h2>
+    <div class="field"><label for="ge-idee">Idée</label><input id="ge-idee" class="input" value="${esc(c.idee)}" required></div>
+    <div class="field"><label for="ge-pour">Pour qui ?</label><input id="ge-pour" class="input" value="${esc(c.pour || "")}" list="ge-dl" placeholder="facultatif">
+      <datalist id="ge-dl">${recipients().map((p) => `<option value="${esc(p)}">`).join("")}</datalist></div>
+    <p class="note">🔒 Visible uniquement par vous.</p>
+    <div class="actions"><button type="button" class="btn danger" id="ge-del">Supprimer</button><button class="btn" type="submit">Enregistrer</button></div>
+  </form>`, () => {
+    $("#ge-del").onclick = () => { closeSheet(); delCadeau(S.cadeaux[c.id]); };
+    $("#g-form").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const idee = $("#ge-idee").value.trim(); if (!idee) return;
+      putCadeau({ ...S.cadeaux[c.id], idee, pour: $("#ge-pour").value.trim() || null });
+      closeSheet(); toast("Enregistré"); renderGiftChips(); renderGiftList();
+    });
+  });
 }
 
 /* ================================================================ feuilles d'édition */
@@ -758,6 +870,7 @@ document.addEventListener("click", async (e) => {
   if (suppressClick) return;
   const el = e.target.closest("[data-act]");
   const row = e.target.closest(".task");
+  if (!el && row && main.contains(row) && row.classList.contains("gift")) { const c = S.cadeaux[row.dataset.id]; if (c) giftSheet(c); return; }
   if (!el && row && main.contains(row)) { const t = S.taches[row.dataset.id]; if (t) tacheSheet(t); return; }
   if (!el) return;
   const act = el.dataset.act;
@@ -781,6 +894,12 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "voice-task": voiceTask(el); break;
+    case "gift-pour": giftDraft.pour = el.dataset.v; $("#g-pour").value = el.dataset.v; renderGiftChips(); buzz(5); break;
+    case "voice-gift": {
+      const ii = $("#g-idee");
+      listen(el, { onInterim: (txt) => { ii.value = txt; giftDraft.idee = txt; }, onFinal: (txt) => { ii.value = txt; giftDraft.idee = txt; $("#g-go").disabled = !txt.trim(); } });
+      break;
+    }
     case "voice-evt": {
       const ti = $("#e-titre");
       listen(el, { onInterim: (txt) => (ti.value = txt), onFinal: (txt) => {
@@ -807,7 +926,7 @@ document.addEventListener("click", async (e) => {
       const pw = $("#pw").value;
       if (!login.email || !pw) { login.err = "Indiquez votre e-mail et votre mot de passe"; return renderReglages(); }
       login.busy = true; login.err = login.info = ""; renderReglages();
-      try { await SB.login(login.email, pw); toast("Connecté·e ✔"); S.since = { t: null, e: null }; await sync(); } catch (err) { login.err = frErr(err.message); }
+      try { await SB.login(login.email, pw); toast("Connecté·e ✔"); S.since = { t: null, e: null, c: null }; S.cadeaux = {}; await sync(); } catch (err) { login.err = frErr(err.message); }
       login.busy = false; renderReglages(); break;
     }
     case "sendcode": {
@@ -821,7 +940,7 @@ document.addEventListener("click", async (e) => {
       const code = $("#code").value.replace(/\s/g, "");
       if (!code) return;
       login.busy = true; login.err = login.info = ""; renderReglages();
-      try { await SB.verify(login.email, code); login.sent = false; login.fromLink = true; S.since = { t: null, e: null }; toast("Connecté·e ✔"); await sync(); } catch (err) { login.err = frErr(err.message); }
+      try { await SB.verify(login.email, code); login.sent = false; login.fromLink = true; S.since = { t: null, e: null, c: null }; S.cadeaux = {}; toast("Connecté·e ✔"); await sync(); } catch (err) { login.err = frErr(err.message); }
       login.busy = false; renderReglages(); break;
     }
     case "setpw": {
@@ -833,7 +952,7 @@ document.addEventListener("click", async (e) => {
     }
     case "logout":
       if (S.outbox.length && !confirm(`${S.outbox.length} changement(s) ne sont pas encore envoyés et seront perdus. Se déconnecter quand même ?`)) return;
-      S.session = null; S.taches = {}; S.evts = {}; S.membres = []; S.outbox = []; S.since = { t: null, e: null }; S.access = "?"; save();
+      S.session = null; S.taches = {}; S.evts = {}; S.cadeaux = {}; S.membres = []; S.outbox = []; S.since = { t: null, e: null, c: null }; S.access = "?"; save();
       setSync("off", "Non connecté"); renderReglages(); break;
 
     case "save-profil": {
